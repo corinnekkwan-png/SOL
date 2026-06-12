@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SOL Realtime - Binance</title>
+<style>
+  :root {
+    --bg: #0b0e11;
+    --panel: #161a1e;
+    --border: #2b3139;
+    --text: #eaecef;
+    --muted: #848e9c;
+    --up: #0ecb81;
+    --down: #f6465d;
+    --accent: #f0b90b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    min-height: 100vh;
+  }
+  header {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  header h1 {
+    font-size: 16px;
+    margin: 0;
+    font-weight: 600;
+    letter-spacing: .5px;
+  }
+  header .accent { color: var(--accent); }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    padding: 16px;
+  }
+  @media (max-width: 900px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    min-height: 420px;
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .panel-title {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .panel-sub {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: background .2s;
+  }
+  .dot.live { background: var(--up); box-shadow: 0 0 6px var(--up); }
+  .dot.connecting { background: var(--accent); }
+  .dot.error { background: var(--down); }
+
+  /* Spot panel */
+  .spot-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+  .spot-price {
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 56px;
+    font-weight: 700;
+    line-height: 1;
+    transition: color .15s;
+  }
+  .spot-label { font-size: 13px; color: var(--muted); }
+  .spot-meta { font-size: 12px; color: var(--muted); }
+  .arrow { font-size: 28px; vertical-align: middle; }
+
+  /* Order book */
+  .ob {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 12px;
+  }
+  .ob-head {
+    display: flex;
+    justify-content: space-between;
+    color: var(--muted);
+    padding: 2px 4px 6px;
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+  }
+  .ob-side { flex: 1; display: flex; flex-direction: column; }
+  .ob-rows { display: flex; flex-direction: column; }
+  .asks .ob-rows { justify-content: flex-end; }
+  .ob-row {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    padding: 2px 4px;
+    z-index: 0;
+  }
+  .ob-row .bar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    z-index: -1;
+    opacity: .14;
+  }
+  .asks .ob-row .price { color: var(--down); }
+  .asks .ob-row .bar { background: var(--down); }
+  .bids .ob-row .price { color: var(--up); }
+  .bids .ob-row .bar { background: var(--up); }
+  .ob-qty { color: var(--text); }
+  .ob-mid {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 4px;
+    margin: 4px 0;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  .ob-mid .spread { color: var(--muted); font-size: 11px; }
+  .ob-mid .midprice { font-size: 16px; font-weight: 700; }
+  .empty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 12px;
+    text-align: center;
+    padding: 0 12px;
+  }
+
+  /* Implied volatility bar */
+  .iv-bar {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .iv-item {
+    flex: 1;
+    background: #0d1116;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+    text-align: center;
+  }
+  .iv-label { display: block; font-size: 10px; color: var(--muted); margin-bottom: 3px; }
+  .iv-val {
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 15px;
+    font-weight: 700;
+    transition: color .15s;
+  }
+  .iv-val.bid { color: var(--up); }
+  .iv-val.ask { color: var(--down); }
+  .iv-val.mid { color: var(--text); }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="accent">Binance</span> SOL Realtime</h1>
+  <span class="panel-sub">实时数据来自 Binance 公共 WebSocket，无需 API Key</span>
+</header>
+
+<div class="grid">
+  <!-- Spot price -->
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <div class="panel-title">SOL / USDT 现货</div>
+        <div class="panel-sub">逐笔成交价 (trade stream)</div>
+      </div>
+      <span class="status"><span class="dot connecting" id="spot-dot"></span><span id="spot-status">连接中</span></span>
+    </div>
+    <div class="spot-body">
+      <div class="spot-label">最新成交价</div>
+      <div class="spot-price" id="spot-price">--</div>
+      <div class="spot-meta" id="spot-meta">等待数据…</div>
+    </div>
+  </section>
+
+  <!-- Option PUT -->
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <div class="panel-title">SOL-260626-66-P</div>
+        <div class="panel-sub">看跌期权 · 行权价 66 · 到期 2026-06-26</div>
+      </div>
+      <span class="status"><span class="dot connecting" id="put-dot"></span><span id="put-status">连接中</span></span>
+    </div>
+    <div class="iv-bar">
+      <div class="iv-item"><span class="iv-label">买一 IV</span><span class="iv-val bid" id="iv-put-bid">--</span></div>
+      <div class="iv-item"><span class="iv-label">中间价 IV</span><span class="iv-val mid" id="iv-put-mid">--</span></div>
+      <div class="iv-item"><span class="iv-label">卖一 IV</span><span class="iv-val ask" id="iv-put-ask">--</span></div>
+    </div>
+    <div class="ob" id="ob-put">
+      <div class="empty">等待订单簿数据…</div>
+    </div>
+  </section>
+
+  <!-- Option CALL -->
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <div class="panel-title">SOL-260626-68-C</div>
+        <div class="panel-sub">看涨期权 · 行权价 68 · 到期 2026-06-26</div>
+      </div>
+      <span class="status"><span class="dot connecting" id="call-dot"></span><span id="call-status">连接中</span></span>
+    </div>
+    <div class="iv-bar">
+      <div class="iv-item"><span class="iv-label">买一 IV</span><span class="iv-val bid" id="iv-call-bid">--</span></div>
+      <div class="iv-item"><span class="iv-label">中间价 IV</span><span class="iv-val mid" id="iv-call-mid">--</span></div>
+      <div class="iv-item"><span class="iv-label">卖一 IV</span><span class="iv-val ask" id="iv-call-ask">--</span></div>
+    </div>
+    <div class="ob" id="ob-call">
+      <div class="empty">等待订单簿数据…</div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var SPOT_URL = "wss://stream.binance.com:9443/ws/solusdt@trade";
+  var OPTIONS_BASE = "wss://fstream.binance.com/public/stream?streams=";
+  var OPTIONS = [
+    { symbol: "SOL-260626-66-P", type: "P", strike: 66, expiry: "260626",
+      book: "ob-put",  ivBid: "iv-put-bid",  ivMid: "iv-put-mid",  ivAsk: "iv-put-ask" },
+    { symbol: "SOL-260626-68-C", type: "C", strike: 68, expiry: "260626",
+      book: "ob-call", ivBid: "iv-call-bid", ivMid: "iv-call-mid", ivAsk: "iv-call-ask" }
+  ];
+  var OPTIONS_BY_SYMBOL = {};
+  OPTIONS.forEach(function (o) { OPTIONS_BY_SYMBOL[o.symbol] = o; });
+  var OPTIONS_URL = OPTIONS_BASE + OPTIONS.map(function (o) {
+    return o.symbol.toLowerCase() + "@depth20@100ms";
+  }).join("/");
+  var BOOK_LEVELS = 12;
+
+  /* ---------------- Black-Scholes implied volatility ----------------
+     Binance options use risk-free rate ~0; we solve IV from the option
+     price (best bid / best ask) using the live SOL spot as the underlying. */
+  var YEAR_MS = 365 * 24 * 3600 * 1000;
+
+  function expiryMs(yymmdd) {
+    var y = 2000 + parseInt(yymmdd.substr(0, 2), 10);
+    var m = parseInt(yymmdd.substr(2, 2), 10) - 1;
+    var d = parseInt(yymmdd.substr(4, 2), 10);
+    return Date.UTC(y, m, d, 8, 0, 0); // Binance options settle at 08:00 UTC
+  }
+
+  function normCdf(x) {
+    var t = 1 / (1 + 0.2316419 * Math.abs(x));
+    var den = 0.3989422804014327 * Math.exp(-x * x / 2);
+    var p = den * t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 +
+            t * (-1.821255978 + t * 1.330274429))));
+    return x >= 0 ? 1 - p : p;
+  }
+
+  function bsPrice(type, S, K, T, sig) {
+    if (T <= 0 || sig <= 0) {
+      return type === "C" ? Math.max(S - K, 0) : Math.max(K - S, 0);
+    }
+    var st = sig * Math.sqrt(T);
+    var d1 = (Math.log(S / K) + 0.5 * sig * sig * T) / st;
+    var d2 = d1 - st;
+    return type === "C"
+      ? S * normCdf(d1) - K * normCdf(d2)
+      : K * normCdf(-d2) - S * normCdf(-d1);
+  }
+
+  function impliedVol(type, price, S, K, T) {
+    if (!(price > 0) || !(S > 0) || !(T > 0)) return null;
+    var intrinsic = type === "C" ? Math.max(S - K, 0) : Math.max(K - S, 0);
+    if (price <= intrinsic) return null; // no time value -> IV undefined
+    var lo = 0.0001, hi = 5.0, mid, p;
+    for (var i = 0; i < 100; i++) {
+      mid = (lo + hi) / 2;
+      p = bsPrice(type, S, K, T, mid);
+      if (p > price) hi = mid; else lo = mid;
+    }
+    return (lo + hi) / 2;
+  }
+
+  function fmtIV(v) { return (v === null || isNaN(v)) ? "--" : (v * 100).toFixed(2) + "%"; }
+
+  function $(id) { return document.getElementById(id); }
+
+  function setStatus(dotId, textId, state, text) {
+    var dot = $(dotId);
+    dot.className = "dot " + state;
+    $(textId).textContent = text;
+  }
+
+  /* ---------------- Spot price ---------------- */
+  var lastSpot = null;
+  function handleSpot(msg) {
+    var price = parseFloat(msg.p);
+    if (isNaN(price)) return;
+    var el = $("spot-price");
+    var arrow = "";
+    if (lastSpot !== null) {
+      if (price > lastSpot) { el.style.color = "var(--up)"; arrow = ' <span class="arrow">\u25B2</span>'; }
+      else if (price < lastSpot) { el.style.color = "var(--down)"; arrow = ' <span class="arrow">\u25BC</span>'; }
+    }
+    el.innerHTML = price.toFixed(2) + arrow;
+    lastSpot = price;
+    var d = new Date(msg.T || Date.now());
+    $("spot-meta").textContent = "数量 " + parseFloat(msg.q).toFixed(2) + " · " + d.toLocaleTimeString();
+  }
+
+  /* ---------------- Implied volatility display ---------------- */
+  function updateIV(opt, bestBid, bestAsk) {
+    var S = lastSpot;
+    var T = (expiryMs(opt.expiry) - Date.now()) / YEAR_MS;
+    var bidIV = (S && bestBid !== null) ? impliedVol(opt.type, bestBid, S, opt.strike, T) : null;
+    var askIV = (S && bestAsk !== null) ? impliedVol(opt.type, bestAsk, S, opt.strike, T) : null;
+    var midIV = (S && bestBid !== null && bestAsk !== null)
+      ? impliedVol(opt.type, (bestBid + bestAsk) / 2, S, opt.strike, T) : null;
+    $(opt.ivBid).textContent = fmtIV(bidIV);
+    $(opt.ivAsk).textContent = fmtIV(askIV);
+    $(opt.ivMid).textContent = fmtIV(midIV);
+  }
+
+  /* ---------------- Order books ---------------- */
+  function renderBook(opt, data) {
+    var bids = (data.b || []).filter(function (l) { return parseFloat(l[1]) > 0; });
+    var asks = (data.a || []).filter(function (l) { return parseFloat(l[1]) > 0; });
+
+    bids.sort(function (a, b) { return parseFloat(b[0]) - parseFloat(a[0]); });
+    asks.sort(function (a, b) { return parseFloat(a[0]) - parseFloat(b[0]); });
+
+    var topBids = bids.slice(0, BOOK_LEVELS);
+    var topAsks = asks.slice(0, BOOK_LEVELS);
+
+    var bestBid0 = topBids.length ? parseFloat(topBids[0][0]) : null;
+    var bestAsk0 = topAsks.length ? parseFloat(topAsks[0][0]) : null;
+    updateIV(opt, bestBid0, bestAsk0);
+
+    var container = $(opt.book);
+    if (topBids.length === 0 && topAsks.length === 0) {
+      container.innerHTML = '<div class="empty">该合约暂无挂单（可能流动性低或未上市）</div>';
+      return;
+    }
+
+    var maxQty = 0;
+    topBids.concat(topAsks).forEach(function (l) {
+      var q = parseFloat(l[1]); if (q > maxQty) maxQty = q;
+    });
+
+    function rows(levels, reverse) {
+      var list = reverse ? levels.slice().reverse() : levels;
+      return list.map(function (l) {
+        var price = parseFloat(l[0]);
+        var qty = parseFloat(l[1]);
+        var pct = maxQty > 0 ? (qty / maxQty * 100) : 0;
+        return '<div class="ob-row">' +
+          '<span class="bar" style="width:' + pct.toFixed(1) + '%"></span>' +
+          '<span class="price">' + price + '</span>' +
+          '<span class="ob-qty">' + qty + '</span>' +
+          '</div>';
+      }).join("");
+    }
+
+    var bestBid = topBids.length ? parseFloat(topBids[0][0]) : null;
+    var bestAsk = topAsks.length ? parseFloat(topAsks[0][0]) : null;
+    var midHtml = "";
+    if (bestBid !== null && bestAsk !== null) {
+      var mid = (bestBid + bestAsk) / 2;
+      var spread = bestAsk - bestBid;
+      midHtml = '<div class="ob-mid">' +
+        '<span class="midprice">' + mid.toFixed(4) + '</span>' +
+        '<span class="spread">价差 ' + spread.toFixed(4) + '</span>' +
+        '</div>';
+    } else {
+      midHtml = '<div class="ob-mid"><span class="spread">单边挂单</span></div>';
+    }
+
+    container.innerHTML =
+      '<div class="ob-head"><span>价格</span><span>数量</span></div>' +
+      '<div class="ob-side asks"><div class="ob-rows">' + rows(topAsks, true) + '</div></div>' +
+      midHtml +
+      '<div class="ob-side bids"><div class="ob-rows">' + rows(topBids, false) + '</div></div>';
+  }
+
+  /* ---------------- WebSocket with reconnect ---------------- */
+  function connect(url, opts) {
+    var ws;
+    var backoff = 1000;
+    var closedByUser = false;
+    var watchdog = null;
+
+    function clearWatchdog() {
+      if (watchdog) { clearTimeout(watchdog); watchdog = null; }
+    }
+
+    function open() {
+      opts.onConnecting();
+      try {
+        ws = new WebSocket(url);
+      } catch (e) {
+        scheduleReconnect();
+        return;
+      }
+      // If the handshake doesn't complete within 8s (e.g. proxy stalls), force a retry.
+      watchdog = setTimeout(function () {
+        if (ws && ws.readyState !== WebSocket.OPEN) {
+          opts.onError();
+          try { ws.close(); } catch (e) {} // triggers onclose -> scheduleReconnect
+        }
+      }, 8000);
+      ws.onopen = function () {
+        clearWatchdog();
+        backoff = 1000;
+        opts.onOpen();
+      };
+      ws.onmessage = function (ev) {
+        try {
+          opts.onMessage(JSON.parse(ev.data));
+        } catch (e) { /* ignore malformed */ }
+      };
+      ws.onerror = function () {
+        opts.onError();
+      };
+      ws.onclose = function () {
+        clearWatchdog();
+        if (!closedByUser) scheduleReconnect();
+      };
+    }
+
+    function scheduleReconnect() {
+      opts.onReconnect(Math.round(backoff / 1000));
+      setTimeout(open, backoff);
+      backoff = Math.min(backoff * 2, 15000);
+    }
+
+    open();
+    return ws;
+  }
+
+  /* spot connection */
+  connect(SPOT_URL, {
+    onConnecting: function () { setStatus("spot-dot", "spot-status", "connecting", "连接中"); },
+    onOpen: function () { setStatus("spot-dot", "spot-status", "live", "实时"); },
+    onMessage: function (m) { handleSpot(m); },
+    onError: function () { setStatus("spot-dot", "spot-status", "error", "错误"); },
+    onReconnect: function (s) { setStatus("spot-dot", "spot-status", "error", "重连中(" + s + "s)"); }
+  });
+
+  /* options connection (combined stream) */
+  function setOptionsStatus(state, text) {
+    setStatus("put-dot", "put-status", state, text);
+    setStatus("call-dot", "call-status", state, text);
+  }
+  connect(OPTIONS_URL, {
+    onConnecting: function () { setOptionsStatus("connecting", "连接中"); },
+    onOpen: function () { setOptionsStatus("live", "实时"); },
+    onMessage: function (m) {
+      var data = m.data || m;
+      var sym = (data.s || "").toUpperCase();
+      var opt = OPTIONS_BY_SYMBOL[sym];
+      if (opt) renderBook(opt, data);
+    },
+    onError: function () { setOptionsStatus("error", "错误"); },
+    onReconnect: function (s) { setOptionsStatus("error", "重连中(" + s + "s)"); }
+  });
+})();
+</script>
+</body>
+</html>
